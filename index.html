@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planner Constância</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d2b2a">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="Planner semanal e mensal em português com blocos flexíveis. A pessoa edita os blocos, marca treino e estudo, usa uma versão mínima em semanas corridas e pode imprimir. Visual minimalista claro e escuro.">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7f9f8;--card:#fff;--ink:#1d2b2a;--soft:#5d6e6c;--line:#cdd8d6;--treino:#c8ecdc;--estudo:#dcd7f6;--eu:#fbe3b8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#131b1b;--card:#1b2525;--ink:#e6eeec;--soft:#9db0ad;--line:#324241;--treino:#1f4a3a;--estudo:#38325e;--eu:#55421c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#131b1b;--card:#1b2525;--ink:#e6eeec;--soft:#9db0ad;--line:#324241;--treino:#1f4a3a;--estudo:#38325e;--eu:#55421c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.35 "Atkinson Hyperlegible",system-ui,sans-serif;padding:12px}
+header,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+h1{font-size:20px;margin:0;margin-right:auto}
+button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.scroll{overflow-x:auto}
+.week{display:grid;grid-template-columns:70px repeat(7,minmax(122px,1fr));min-width:924px;border-top:1px solid var(--line);border-left:1px solid var(--line);background:var(--card)}
+.week>div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:5px}
+.h{font-weight:700}
+.it{display:flex;gap:4px;align-items:flex-start;border-radius:4px;padding:2px 3px;margin-bottom:2px}
+.it input{margin:2px 0 0}
+.it span{flex:1;outline-offset:1px}
+.t{background:var(--treino)}.e{background:var(--estudo)}.m{background:var(--eu)}
+.add{border:0;background:none;color:var(--soft);padding:0 3px}
+.min .x{display:none}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:8px}
+.box{background:var(--card);border:1px solid var(--line);padding:8px;min-height:80px}
+.box b{display:block}
+.box div{outline:none;white-space:pre-wrap;min-height:40px}
+.month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.day{background:var(--card);border:1px solid var(--line);min-height:56px;padding:4px}
+.dot{display:block;font-size:11px;border-radius:3px;padding:0 3px;margin-top:2px}
+[hidden]{display:none!important}
+@media print{@page{size:A4 landscape;margin:8mm}:root{--bg:#fff;--card:#fff;--ink:#000;--soft:#444;--line:#999;--treino:#d8f2e6;--estudo:#e6e2fa;--eu:#fdebc8}
+body{padding:0;font-size:10.5px;print-color-adjust:exact;-webkit-print-color-adjust:exact}button{display:none}.week{min-width:0;grid-template-columns:52px repeat(7,1fr)}.scroll{overflow:visible}h1{font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+<h1 id="title"></h1>
+<button id="prev" aria-label="Anterior">‹</button><button id="today">Hoje</button><button id="next" aria-label="Próximo">›</button>
+<button id="vw" aria-pressed="true">Semana</button><button id="vm" aria-pressed="false">Mês</button>
+</header>
+<div class="bar">
+<button id="min" aria-pressed="false">Semana corrida</button>
+<button id="pais" aria-pressed="false">Fim de semana nos pais</button>
+<button id="model">Usar como modelo</button>
+<button onclick="window.print()">Imprimir</button>
+<span id="score"></span>
+</div>
+<main id="wk">
+<div class="scroll"><div class="week" id="grid"></div></div>
+<div class="notes" id="notes"></div>
+</main>
+<main id="mo" hidden><div class="month" id="cal"></div><div class="notes" id="mnotes"></div></main>
+<script>
+const $=id=>document.getElementById(id);
+const load=()=>{try{return JSON.parse(localStorage.getItem('constancia'))||{}}catch(e){return{}}};
+const S=Object.assign({weeks:{},months:{},model:null},load());
+const save=()=>{try{localStorage.setItem('constancia',JSON.stringify(S))}catch(e){}};
+// tipos: t treino, e estudo, m momentos, "" casa; * = essencial
+const I=(x,k='',ess=false)=>({x,k,ess,ok:false});
+const T=(x,ess)=>I(x,'t',ess),E=(x,ess)=>I(x,'e',ess);
+function base(){
+const am=g=>[I('5:20 café, marmitas, bolsas',"",true),g,I('8h–12h trabalho')];
+const lunch=()=>[I('Almoço e descanso'),I('15h–18h trabalho')];
+const casa=()=>I('Casa 15 min'),sono=()=>I('22h dormir','',true);
+const night=a=>[I('Jantar e louça'),casa(),...a,sono()];
+const d=[
+[am(T('6h musculação',true)),lunch(),night([E('Estudo até 21:45',true)])],
+[am(T('6h cardio',true)),lunch(),night([E('Estudo até 21:45')])],
+[am(T('6h extra (após avaliação)')),lunch(),night([E('Estudo até 21:45')])],
+[am(T('6h musculação',true)),lunch(),[I('Jantar leve'),I('20h beach tennis','m'),sono()]],
+[am(T('6h cardio')),lunch(),[I('Compras + marmitas (até 3h)','',true),I('Tempo livre','m'),sono()]],
+[[I('Treino extra (após avaliação)','t'),I('Marmitas, se não fez sexta')],[I('Momento nós duas','m'),I('Roupas e casa')],[I('Amigos ou tempo livre','m')]],
+[[I('Acordar sem pressa')],[E('Estudo (1 bloco)',true),I('Guardar roupas'),I('Tempo livre','m')],[I('Leitura espiritual','m'),I('15 min: planejar a semana','',true),sono()]]];
+return d}
+let cur=monday(new Date()),month=new Date(cur.getFullYear(),cur.getMonth(),1),view='w';
+function monday(d){d=new Date(d.getFullYear(),d.getMonth(),d.getDate());d.setDate(d.getDate()-(d.getDay()+6)%7);return d}
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+function week(){const k=key(cur);if(!S.weeks[k])S.weeks[k]={d:S.model?JSON.parse(JSON.stringify(S.model)):base(),n:['','',''],min:false,pais:false};return S.weeks[k]}
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+function editable(e,fn){e.contentEditable='true';e.oninput=()=>{fn(e.innerText);save()}}
+function notes(host,titles,arr){host.replaceChildren(...titles.map((t,i)=>{const b=el('div','box');b.append(el('b','',t));const c=el('div','',arr[i]);editable(c,v=>arr[i]=v);c.setAttribute('aria-label',t);b.append(c);return b}))}
+function score(w){let a=[0,0],b=[0,0];w.d.forEach((day,i)=>{if(w.pais&&i>4)return;day.flat().forEach(it=>{const s=it.k==='t'?a:it.k==='e'?b:null;if(!s||(w.min&&!it.ess))return;s[1]++;if(it.ok)s[0]++})});$('score').textContent=`Treino ${a[0]}/${a[1]}, estudo ${b[0]}/${b[1]}`}
+function renderWeek(){
+const w=week(),g=$('grid');g.replaceChildren(el('div'));
+$('title').textContent=`Semana de ${cur.toLocaleDateString('pt-BR',{day:'numeric',month:'short'})} a ${add(cur,6).toLocaleDateString('pt-BR',{day:'numeric',month:'short'})}`;
+['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].forEach((n,i)=>g.append(el('div','h',n+' '+add(cur,i).getDate())));
+['Manhã','Meio do dia','Noite'].forEach((label,r)=>{g.append(el('div','h',label));for(let i=0;i<7;i++){const c=el('div');
+if(w.pais&&i>4){c.append(el('div','it m',r?'Com a família':'Casa dos pais'));g.append(c);continue}
+w.d[i][r].forEach((it,j)=>{const row=el('div','it '+it.k+(it.ess?'':' x')),cb=el('input'),s=el('span','',it.x);cb.type='checkbox';cb.checked=it.ok;cb.setAttribute('aria-label',it.x);
+cb.onchange=()=>{it.ok=cb.checked;save();score(w)};editable(s,v=>it.x=v);s.onblur=()=>{if(!it.x.trim()){w.d[i][r].splice(j,1);save();renderWeek()}};row.append(cb,s);c.append(row)});
+const p=el('button','add','+');p.setAttribute('aria-label','Adicionar bloco');p.onclick=()=>{w.d[i][r].push(I('Novo bloco','',true));save();renderWeek()};c.append(p);g.append(c)}});
+$('wk').className=w.min?'min':'';$('min').setAttribute('aria-pressed',w.min);$('pais').setAttribute('aria-pressed',w.pais);
+if(w.pais)w.n[2]=w.n[2]||'Na semana anterior: cozinhar para 2 semanas e congelar.';
+notes($('notes'),['3 prioridades da semana','Cardápio e compras','Lembretes'],w.n);score(w)}
+function renderMonth(){
+const y=month.getFullYear(),m=month.getMonth(),c=$('cal');$('title').textContent=month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
+c.replaceChildren(...['S','T','Q','Q','S','S','D'].map(x=>el('b','',x)));
+for(let i=0;i<(new Date(y,m,1).getDay()+6)%7;i++)c.append(el('span'));
+for(let n=1;n<=new Date(y,m+1,0).getDate();n++){const d=new Date(y,m,n),w=S.weeks[key(monday(d))],box=el('div','day',n);
+if(w){const its=w.d[(d.getDay()+6)%7].flat().filter(i=>i.ok);if(its.some(i=>i.k==='t'))box.append(el('span','dot t','Treino'));if(its.some(i=>i.k==='e'))box.append(el('span','dot e','Estudo'))}c.append(box)}
+const k=y+'-'+(m+1);S.months[k]=S.months[k]||[k==='2027-1'?'Marcar dentista':'','',''];
+notes($('mnotes'),['Metas do mês','Datas e consultas','Como foi o mês'],S.months[k])}
+function render(){const w=view==='w';$('wk').hidden=!w;$('mo').hidden=w;document.querySelector('.bar').hidden=!w;$('vw').setAttribute('aria-pressed',w);$('vm').setAttribute('aria-pressed',!w);w?renderWeek():renderMonth()}
+function move(n){if(view==='w')cur=add(cur,7*n);else month=new Date(month.getFullYear(),month.getMonth()+n,1);render()}
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('today').onclick=()=>{cur=monday(new Date());month=new Date(new Date().getFullYear(),new Date().getMonth(),1);render()};
+$('vw').onclick=()=>{view='w';render()};$('vm').onclick=()=>{view='m';month=new Date(cur.getFullYear(),cur.getMonth(),1);render()};
+$('min').onclick=()=>{const w=week();w.min=!w.min;save();render()};
+$('pais').onclick=()=>{const w=week();w.pais=!w.pais;save();render()};
+$('model').onclick=()=>{S.model=JSON.parse(JSON.stringify(week().d));S.model.flat(2).forEach(i=>i.ok=false);save();$('model').textContent='Modelo salvo';setTimeout(()=>$('model').textContent='Usar como modelo',1500)};
+render();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
